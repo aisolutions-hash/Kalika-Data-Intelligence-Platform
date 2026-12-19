@@ -1,0 +1,7 @@
+# Phase 5 — verified compatible RL stack (install in this order/with these pins).
+# sb3 2.4.1 requires gymnasium<1.1 and numpy<2; torch 2.6.0 is the last wheel
+# that loads correctly in this Windows environment (torch 2.16 DLL load fails).
+gymnasium>=1.0,<1.1
+stable-baselines3==2.4.1
+torch==2.6.0
+numpy>=1.26,<2

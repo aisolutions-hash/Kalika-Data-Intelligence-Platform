@@ -1,0 +1,92 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --brand: #3e4fcb;
+    --ink: #111a2e;
+    --line: #e9edf4;
+  }
+
+  * {
+    @apply border-line;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-ink antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+    min-width: 320px;
+  }
+
+  ::selection {
+    background: #dfe5ff;
+    color: var(--ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+
+  /* Slim, unobtrusive scrollbars */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #d9e0ec;
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@layer components {
+  .card-surface {
+    @apply rounded-card border border-line bg-surface shadow-card;
+  }
+
+  .control-surface {
+    @apply inline-flex items-center gap-2 rounded-control border border-line bg-surface px-3 py-2 text-xs font-medium text-ink-soft shadow-[0_1px_2px_rgba(17,26,46,0.03)] transition-all duration-200 hover:border-brand/30 hover:shadow-card;
+  }
+
+  .kpi-value {
+    @apply text-[2rem] font-semibold leading-none tracking-[-0.045em] text-ink sm:text-[2.35rem];
+    font-variant-numeric: tabular-nums;
+  }
+
+  .caps-label {
+    @apply text-2xs font-semibold uppercase tracking-[0.09em] text-ink-faint;
+  }
+
+  .skeleton {
+    @apply rounded-md bg-[linear-gradient(90deg,#f0f3f9_25%,#e6ebf5_50%,#f0f3f9_75%)] bg-[length:200%_100%] animate-shimmer;
+  }
+
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Respect the OS-level reduced motion preference across CSS animations. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
