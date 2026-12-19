@@ -651,3 +651,127 @@ export interface GraphSnapshot {
   timestamp_kind: string;
   limitation: string | null;
 }
+
+/* ---------------- Phase 6 & 7 — Auth, Reports, Capabilities, System Health ---------------- */
+
+export type UserRole = 'admin' | 'analyst' | 'viewer';
+
+export interface AuthStatus {
+  auth_enabled: boolean;
+  jwt_configured: boolean;
+  database_configured: boolean;
+  persistence: string;
+  roles: UserRole[];
+  access_token_minutes: number;
+  refresh_token_days: number;
+}
+
+export interface AuthMe {
+  authenticated: boolean;
+  auth_enabled: boolean;
+  role: UserRole;
+  user_id: string | null;
+  email: string | null;
+  permissions: string[];
+}
+
+export interface TokenPair {
+  access_token: string;
+  refresh_token: string;
+  token_type: string;
+  expires_in: number;
+  role: UserRole;
+  email: string | null;
+}
+
+export interface UserView {
+  id: string;
+  email: string;
+  full_name: string | null;
+  role: UserRole;
+  is_active: boolean;
+  created_at: string | null;
+  last_login_at: string | null;
+}
+
+export interface UserCreatePayload {
+  email: string;
+  password: string;
+  full_name?: string;
+  role: UserRole;
+}
+
+export interface UserUpdatePayload {
+  role?: UserRole;
+  is_active?: boolean;
+  full_name?: string;
+}
+
+export type ReportCategory = 'dashboard' | 'processing' | 'graph' | 'rl';
+export type ExportFormat = 'csv' | 'xlsx' | 'pdf' | 'json';
+
+export interface ReportSection {
+  title: string;
+  columns: string[];
+  rows: Array<Array<string | number | boolean | null>>;
+  total_rows: number;
+  source: string;
+  kind: string;
+}
+
+export interface ReportPayload {
+  category: ReportCategory;
+  generated_at: string;
+  filters: { date_from: string | null; date_to: string | null };
+  sections: ReportSection[];
+  metadata: {
+    bucket: string;
+    persistence: string;
+    advisory_only: boolean;
+    sources: string[];
+  };
+  limitations: string[];
+}
+
+export interface SystemHealthComponent {
+  name: string;
+  status: 'healthy' | 'warning' | 'unavailable';
+  summary: string;
+  error: string | null;
+  last_checked: string;
+  details: Record<string, unknown>;
+}
+
+export interface SystemHealthResponse {
+  status: 'healthy' | 'warning' | 'unavailable';
+  checked_at: string;
+  components: SystemHealthComponent[];
+}
+
+export interface ExtractionCapabilities {
+  ocr: {
+    available: boolean;
+    enabled: boolean;
+    binary: string | null;
+    version: string | null;
+    formats: string[];
+    reason: string | null;
+  };
+  transcription: {
+    available: boolean;
+    provider: string;
+    formats: string[];
+    requires_paid_api: boolean;
+    reason: string | null;
+  };
+  video: {
+    available: boolean;
+    ffprobe_available: boolean;
+    ffmpeg_available: boolean;
+    formats: string[];
+    metadata_fields: string[];
+    frame_sampling_enabled: boolean;
+    reason: string | null;
+  };
+  limits: Record<string, number>;
+}

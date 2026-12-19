@@ -1,8 +1,13 @@
 import type {
   ApiEnvelope,
+  AuthMe,
+  AuthStatus,
   BucketInfo,
   CategoryStatsItem,
   ConnectionStatus,
+  DuplicateCandidate,
+  ExportFormat,
+  ExtractionCapabilities,
   FileProcessing,
   FileStats,
   FolderContents,
@@ -20,8 +25,13 @@ import type {
   GraphStatistics,
   GraphStatus,
   GraphTimelinePoint,
-  DuplicateCandidate,
   HealthResponse,
+  OverviewData,
+  PaginatedFiles,
+  ProcessingAnalytics,
+  ProcessingFilesPage,
+  ProcessingRunResult,
+  ProcessingStatus,
   RLActionsPage,
   RLEngineStatus,
   RLEvaluation,
@@ -30,17 +40,19 @@ import type {
   RLStateSummary,
   RLTrainingConfig,
   RLTrainingRun,
-  OverviewData,
-  PaginatedFiles,
-  ProcessingAnalytics,
-  ProcessingFilesPage,
-  ProcessingRunResult,
-  ProcessingStatus,
   RecentUpload,
+  ReportCategory,
+  ReportPayload,
   StorageStats,
+  SystemHealthResponse,
+  TokenPair,
   UploadCapabilities,
   UploadHistoryItem,
   UploadJob,
+  UserCreatePayload,
+  UserRole,
+  UserUpdatePayload,
+  UserView,
 } from '@/types';
 
 /**
@@ -48,6 +60,54 @@ import type {
  * Vite proxies `/api` to FastAPI in development; in production set VITE_API_BASE_URL.
  */
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
+const ACCESS_KEY = 'kalika_access_token';
+const REFRESH_KEY = 'kalika_refresh_token';
+
+let refreshPromise: Promise<string | null> | null = null;
+let sessionExpiredHandler: (() => void) | null = null;
+
+export function setSessionExpiredHandler(handler: (() => void) | null) {
+  sessionExpiredHandler = handler;
+}
+
+export function getAccessToken(): string | null {
+  try {
+    return window.sessionStorage.getItem(ACCESS_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function getRefreshToken(): string | null {
+  try {
+    return window.sessionStorage.getItem(REFRESH_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthTokens(access: string, refresh: string) {
+  try {
+    window.sessionStorage.setItem(ACCESS_KEY, access);
+    window.sessionStorage.setItem(REFRESH_KEY, refresh);
+  } catch {
+    // ignore storage failures
+  }
+}
+
+export function clearAuthTokens() {
+  try {
+    window.sessionStorage.removeItem(ACCESS_KEY);
+    window.sessionStorage.removeItem(REFRESH_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const token = getAccessToken();
+  return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -77,8 +137,53 @@ async function parseError(response: Response): Promise<ApiError> {
   return new ApiError(message, response.status, code);
 }
 
-async function request<T>(path: string, signal?: AbortSignal): Promise<T> {
+async function tryRefreshToken(): Promise<string | null> {
+  const refresh = getRefreshToken();
+  if (!refresh) return null;
+  if (!refreshPromise) {
+    refreshPromise = fetch(`${BASE_URL}/api/v1/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ refresh_token: refresh }),
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          clearAuthTokens();
+          sessionExpiredHandler?.();
+          return null;
+        }
+        const data = (await res.json()) as { access_token: string };
+        try {
+          window.sessionStorage.setItem(ACCESS_KEY, data.access_token);
+        } catch {
+          // ignore
+        }
+        return data.access_token;
+      })
+      .catch(() => null)
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
+}
+
+async function fetchWithAuth(path: string, init: RequestInit = {}, retry = true): Promise<Response> {
   const response = await fetch(`${BASE_URL}${path}`, {
+    ...init,
+    headers: authHeaders((init.headers as Record<string, string>) ?? {}),
+  });
+  if (response.status === 401 && retry && !path.includes('/auth/login') && !path.includes('/auth/refresh')) {
+    const newToken = await tryRefreshToken();
+    if (newToken) {
+      return fetchWithAuth(path, init, false);
+    }
+  }
+  return response;
+}
+
+async function request<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetchWithAuth(path, {
     signal,
     headers: { Accept: 'application/json' },
   });
@@ -87,8 +192,18 @@ async function request<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 
 async function post<T>(path: string, body?: unknown): Promise<T> {
-  const response = await fetch(`${BASE_URL}${path}`, {
+  const response = await fetchWithAuth(path, {
     method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) throw await parseError(response);
+  return (await response.json()) as T;
+}
+
+async function patch<T>(path: string, body?: unknown): Promise<T> {
+  const response = await fetchWithAuth(path, {
+    method: 'PATCH',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -130,6 +245,8 @@ function uploadWithProgress(
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${BASE_URL}${path}`);
+    const token = getAccessToken();
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     xhr.responseType = 'text';
     const form = new FormData();
     for (const file of files) form.append('files', file, file.name);
@@ -293,4 +410,51 @@ export const api = {
       note,
     }),
   getRLState: (signal?: AbortSignal) => request<RLStateSummary>('/api/v1/rl/state', signal),
+
+  // Phase 6 & 7 — Auth & RBAC
+  getAuthStatus: (signal?: AbortSignal) => request<AuthStatus>('/api/v1/auth/status', signal),
+  login: (email: string, password: string) =>
+    post<TokenPair>('/api/v1/auth/login', { email, password }),
+  logout: (refreshToken: string) =>
+    post<{ status: string }>('/api/v1/auth/logout', { refresh_token: refreshToken }),
+  getMe: (signal?: AbortSignal) => request<AuthMe>('/api/v1/auth/me', signal),
+  getRoles: (signal?: AbortSignal) =>
+    request<{ roles: Record<UserRole, string[]> }>('/api/v1/auth/roles', signal),
+  getUsers: (limit = 50, offset = 0, signal?: AbortSignal) =>
+    request<UserView[]>(`/api/v1/auth/users${query({ limit, offset })}`, signal),
+  createUser: (payload: UserCreatePayload) => post<UserView>('/api/v1/auth/users', payload),
+  updateUser: (userId: string, payload: UserUpdatePayload) =>
+    patch<UserView>(`/api/v1/auth/users/${encodeURIComponent(userId)}`, payload),
+
+  // Phase 6 — Reports & Export Center
+  getReportCategories: (signal?: AbortSignal) =>
+    request<{ categories: ReportCategory[]; formats: ExportFormat[] }>('/api/v1/reports/categories', signal),
+  getReport: (category: ReportCategory, date_from?: string, date_to?: string, signal?: AbortSignal) =>
+    request<ReportPayload>(`/api/v1/reports/${category}${query({ date_from, date_to })}`, signal),
+  exportReport: async (
+    category: ReportCategory,
+    format: ExportFormat,
+    date_from?: string,
+    date_to?: string,
+  ): Promise<{ blob: Blob; filename: string; generatedAt: string | null }> => {
+    const response = await fetchWithAuth(
+      `/api/v1/reports/${category}/export${query({ format, date_from, date_to })}`,
+      { headers: { Accept: '*/*' } },
+    );
+    if (!response.ok) throw await parseError(response);
+    const disposition = response.headers.get('Content-Disposition') ?? '';
+    const match = disposition.match(/filename="?([^"]+)"?/i);
+    const filename = match?.[1] ?? `kalika_${category}_report.${format}`;
+    return {
+      blob: await response.blob(),
+      filename,
+      generatedAt: response.headers.get('X-Report-Generated-At'),
+    };
+  },
+
+  // Phase 6 & 7 — Extraction capabilities & System Health
+  getExtractionCapabilities: (signal?: AbortSignal) =>
+    request<ExtractionCapabilities>('/api/v1/processing/capabilities', signal),
+  getSystemHealth: (signal?: AbortSignal) =>
+    request<SystemHealthResponse>('/api/v1/health/system', signal),
 };

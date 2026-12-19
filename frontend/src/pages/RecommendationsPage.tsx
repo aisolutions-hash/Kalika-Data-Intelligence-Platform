@@ -6,6 +6,7 @@ import { Card, CardHeader } from '@/components/ui/Card';
 import { StatusBadge } from '@/components/ui/Badge';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { useAuth } from '@/context/AuthContext';
 import { useRL } from '@/context/RLContext';
 import { api } from '@/services/api';
 import { formatNumber } from '@/lib/utils';
@@ -22,10 +23,12 @@ function SourceBadge({ source }: { source: string }) {
 function RecommendationItem({
   item,
   feedback,
+  canFeedback,
   onFeedback,
 }: {
   item: RLRecommendation;
   feedback?: string;
+  canFeedback: boolean;
   onFeedback: (id: string, rating: string) => void;
 }) {
   return (
@@ -47,18 +50,22 @@ function RecommendationItem({
       )}
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
         <StatusBadge tone="neutral">Advisory · {item.action.replace(/_/g, ' ')}</StatusBadge>
-        <button type="button" onClick={() => onFeedback(item.id, 'helpful')}
-          className={feedback === 'helpful' ? 'inline-flex items-center gap-1 text-2xs font-medium text-positive' : 'inline-flex items-center gap-1 text-2xs text-ink-faint hover:text-positive'}>
-          <ThumbsUp size={11} /> Helpful
-        </button>
-        <button type="button" onClick={() => onFeedback(item.id, 'not_helpful')}
-          className={feedback === 'not_helpful' ? 'inline-flex items-center gap-1 text-2xs font-medium text-negative' : 'inline-flex items-center gap-1 text-2xs text-ink-faint hover:text-negative'}>
-          <ThumbsDown size={11} /> Not helpful
-        </button>
-        <button type="button" onClick={() => onFeedback(item.id, 'applied')}
-          className={feedback === 'applied' ? 'inline-flex items-center gap-1 text-2xs font-medium text-brand' : 'inline-flex items-center gap-1 text-2xs text-ink-faint hover:text-brand'}>
-          <Check size={11} /> Applied
-        </button>
+        {canFeedback && (
+          <>
+            <button type="button" onClick={() => onFeedback(item.id, 'helpful')}
+              className={feedback === 'helpful' ? 'inline-flex items-center gap-1 text-2xs font-medium text-positive' : 'inline-flex items-center gap-1 text-2xs text-ink-faint hover:text-positive'}>
+              <ThumbsUp size={11} /> Helpful
+            </button>
+            <button type="button" onClick={() => onFeedback(item.id, 'not_helpful')}
+              className={feedback === 'not_helpful' ? 'inline-flex items-center gap-1 text-2xs font-medium text-negative' : 'inline-flex items-center gap-1 text-2xs text-ink-faint hover:text-negative'}>
+              <ThumbsDown size={11} /> Not helpful
+            </button>
+            <button type="button" onClick={() => onFeedback(item.id, 'applied')}
+              className={feedback === 'applied' ? 'inline-flex items-center gap-1 text-2xs font-medium text-brand' : 'inline-flex items-center gap-1 text-2xs text-ink-faint hover:text-brand'}>
+              <Check size={11} /> Applied
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
@@ -71,6 +78,7 @@ function RecommendationCard({
   items,
   icon,
   feedback,
+  canFeedback,
   onFeedback,
   index,
 }: {
@@ -80,6 +88,7 @@ function RecommendationCard({
   items: RLRecommendation[];
   icon?: ReactNode;
   feedback: Record<string, string>;
+  canFeedback: boolean;
   onFeedback: (id: string, rating: string) => void;
   index: number;
 }) {
@@ -88,7 +97,7 @@ function RecommendationCard({
       <CardHeader title={title} subtitle={subtitle} eyebrow={eyebrow} action={<span className="text-brand">{icon}</span>} />
       <div className="mt-4 space-y-2">
         {items.length > 0 ? items.slice(0, 8).map((item) => (
-          <RecommendationItem key={item.id} item={item} feedback={feedback[item.id]} onFeedback={onFeedback} />
+          <RecommendationItem key={item.id} item={item} feedback={feedback[item.id]} canFeedback={canFeedback} onFeedback={onFeedback} />
         )) : (
           <EmptyState title="No recommendations" description="Nothing available yet for this category." compact pattern="lines" caption="RL · empty" />
         )}
@@ -98,6 +107,8 @@ function RecommendationCard({
 }
 
 export function RecommendationsPage() {
+  const { hasMinRole } = useAuth();
+  const canFeedback = hasMinRole('analyst');
   const { state, recommendations, status, error, refresh } = useRL();
   const [feedback, setFeedback] = useState<Record<string, string>>({});
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
@@ -142,30 +153,30 @@ export function RecommendationsPage() {
         <RecommendationCard
           title="Recommended next actions" subtitle={`${rec?.next_actions.length ?? 0} actions · ${status?.algorithm ?? 'PPO'}`}
           eyebrow="Decision intelligence" items={rec?.next_actions ?? []} icon={<Sparkles size={15} />}
-          feedback={feedback} onFeedback={onFeedback} index={0}
+          feedback={feedback} canFeedback={canFeedback} onFeedback={onFeedback} index={0}
         />
         <RecommendationCard
           title="Graph exploration" subtitle="Entities ranked by computed PageRank" eyebrow="Graph Intelligence"
           items={rec?.recommended_entities ?? []} icon={<Compass size={15} />}
-          feedback={feedback} onFeedback={onFeedback} index={1}
+          feedback={feedback} canFeedback={canFeedback} onFeedback={onFeedback} index={1}
         />
         <RecommendationCard
           title="Processing priorities" subtitle="Real GCS files without a successful processing record" eyebrow="Pipeline"
           items={rec?.processing_priorities ?? []} icon={<Layers size={15} />}
-          feedback={feedback} onFeedback={onFeedback} index={2}
+          feedback={feedback} canFeedback={canFeedback} onFeedback={onFeedback} index={2}
         />
         <RecommendationCard
           title="Data quality insights" subtitle="Derived from actual extraction runs" eyebrow="Quality"
           items={rec?.quality_insights ?? []} icon={<Check size={15} />}
-          feedback={feedback} onFeedback={onFeedback} index={3}
+          feedback={feedback} canFeedback={canFeedback} onFeedback={onFeedback} index={3}
         />
         <RecommendationCard
           title="Incomplete metadata" subtitle="Real metadata coverage gaps" eyebrow="Coverage"
-          items={rec?.incomplete_metadata ?? []} feedback={feedback} onFeedback={onFeedback} index={4}
+          items={rec?.incomplete_metadata ?? []} feedback={feedback} canFeedback={canFeedback} onFeedback={onFeedback} index={4}
         />
         <RecommendationCard
           title="Potential structural observations" subtitle="Computed structural facts, not anomaly judgments" eyebrow="Graph structure"
-          items={rec?.structural_anomalies ?? []} feedback={feedback} onFeedback={onFeedback} index={5}
+          items={rec?.structural_anomalies ?? []} feedback={feedback} canFeedback={canFeedback} onFeedback={onFeedback} index={5}
         />
       </div>
 

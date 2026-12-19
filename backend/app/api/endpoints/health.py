@@ -60,15 +60,24 @@ def system_health(_: AuthContext = Depends(read_access)) -> dict[str, Any]:
         details={"bucket": gcs_status.bucket, "authenticated": gcs_status.authenticated, "runtime": gcs_status.runtime},
     ))
 
-    upload_cap = gcs_service.get_upload_capabilities()
-    perm_status = "healthy" if (gcs_status.list_permission and upload_cap.verified) else ("warning" if gcs_status.list_permission else "unavailable")
-    components.append(_component(
-        "Bucket Permissions",
-        perm_status,
-        "Read & write IAM verified" if perm_status == "healthy" else ("Read-only; upload write permission unverified" if perm_status == "warning" else "Missing bucket list permission"),
-        error=upload_cap.reason if not upload_cap.verified else None,
-        details={"list_permission": gcs_status.list_permission, "upload_verified": upload_cap.verified, "upload_enabled": upload_cap.enabled},
-    ))
+    if gcs_status.connected:
+        upload_cap = gcs_service.get_upload_capabilities()
+        perm_status = "healthy" if (gcs_status.list_permission and upload_cap.verified) else ("warning" if gcs_status.list_permission else "unavailable")
+        components.append(_component(
+            "Bucket Permissions",
+            perm_status,
+            "Read & write IAM verified" if perm_status == "healthy" else ("Read-only; upload write permission unverified" if perm_status == "warning" else "Missing bucket list permission"),
+            error=upload_cap.reason if not upload_cap.verified else None,
+            details={"list_permission": gcs_status.list_permission, "upload_verified": upload_cap.verified, "upload_enabled": upload_cap.enabled},
+        ))
+    else:
+        components.append(_component(
+            "Bucket Permissions",
+            "unavailable",
+            "Cannot verify bucket IAM without GCS connection",
+            error=gcs_status.error_message,
+            details={"list_permission": False, "upload_verified": False, "upload_enabled": settings.upload_enabled},
+        ))
 
     db = database_health()
     components.append(_component(

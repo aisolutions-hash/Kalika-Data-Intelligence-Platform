@@ -23,8 +23,8 @@ export function AddWidgetModal({ open, onClose }: AddWidgetModalProps) {
     <Modal
       open={open}
       onClose={onClose}
-      title="Add widget"
-      description="Custom layouts are enabled once the analytics API delivers data."
+      title="Dashboard widgets"
+      description="All integrated Phase 1–7 intelligence widgets currently active on Overview."
     >
       <div className="space-y-1">
         {WIDGETS.map((widget) => (
@@ -42,8 +42,7 @@ export function AddWidgetModal({ open, onClose }: AddWidgetModalProps) {
       </div>
       <div className="mt-4 flex items-start gap-2 rounded-lg bg-canvas px-3 py-3 text-2xs leading-relaxed text-ink-faint">
         <Plus size={13} className="mt-0.5 shrink-0" />
-        All eight overview widgets are already part of the default layout. Additional widget types will be
-        available in a later phase.
+        All eight overview widgets plus the KPI summary strip and upload timeline are active on the Overview workspace.
       </div>
     </Modal>
   );

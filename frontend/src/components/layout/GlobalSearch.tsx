@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { VISIBLE_NAV_ITEMS } from '@/config/navigation';
 import { Modal } from '@/components/ui/Modal';
+import { useAuth } from '@/context/AuthContext';
 
 interface GlobalSearchProps {
   open: boolean;
@@ -16,6 +17,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
   const input = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const reduced = useReducedMotion();
+  const { hasMinRole } = useAuth();
 
   useEffect(() => {
     if (open) {
@@ -27,10 +29,12 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
 
   const results = useMemo(
     () =>
-      VISIBLE_NAV_ITEMS.filter((item) =>
-        `${item.label} ${item.description}`.toLowerCase().includes(query.trim().toLowerCase()),
+      VISIBLE_NAV_ITEMS.filter(
+        (item) =>
+          (!item.minRole || hasMinRole(item.minRole)) &&
+          `${item.label} ${item.description}`.toLowerCase().includes(query.trim().toLowerCase()),
       ),
-    [query],
+    [query, hasMinRole],
   );
 
   const go = (path: string) => {
@@ -96,7 +100,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
             </p>
           )}
           <p className="mt-4 border-t border-line-soft pt-3 text-2xs leading-relaxed text-ink-faint">
-            Dataset and insight search becomes available once the GCS data pipeline is connected.
+            Use Data Explorer or Entity Explorer to search individual GCS objects and graph entities.
           </p>
         </motion.div>
       </AnimatePresence>

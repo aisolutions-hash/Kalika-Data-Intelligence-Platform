@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError } from '@/services/api';
+import { useAuth } from '@/context/AuthContext';
 import type {
   DataState,
   RLActionsPage,
@@ -28,6 +29,7 @@ const RLContext = createContext<RLContextValue | null>(null);
 
 /** Single shared fetch for RL status, evaluation, recommendations and history. */
 export function RLProvider({ children }: { children: ReactNode }) {
+  const { loading: authLoading, authEnabled, authenticated } = useAuth();
   const [state, setState] = useState<DataState>('loading');
   const [status, setStatus] = useState<RLEngineStatus | null>(null);
   const [config, setConfig] = useState<RLTrainingConfig | null>(null);
@@ -42,6 +44,11 @@ export function RLProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => setRefreshKey((key) => key + 1), []);
 
   useEffect(() => {
+    if (authLoading) return;
+    if (authEnabled && !authenticated) {
+      setState('unavailable');
+      return;
+    }
     let active = true;
     setState('loading');
     setError(null);
@@ -71,15 +78,25 @@ export function RLProvider({ children }: { children: ReactNode }) {
         setError(cause instanceof ApiError ? cause.message : 'RL engine data unavailable.');
       });
     return () => { active = false; };
-  }, [refreshKey]);
+  }, [authLoading, authEnabled, authenticated, refreshKey]);
 
-  return (
-    <RLContext.Provider value={{
-      state, status, config, evaluation, recommendations, history, actions, stateSummary, error, refresh,
-    }}>
-      {children}
-    </RLContext.Provider>
+  const value = useMemo(
+    () => ({
+      state,
+      status,
+      config,
+      evaluation,
+      recommendations,
+      history,
+      actions,
+      stateSummary,
+      error,
+      refresh,
+    }),
+    [state, status, config, evaluation, recommendations, history, actions, stateSummary, error, refresh],
   );
+
+  return <RLContext.Provider value={value}>{children}</RLContext.Provider>;
 }
 
 export function useRL(): RLContextValue {

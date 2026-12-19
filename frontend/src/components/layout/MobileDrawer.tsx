@@ -2,11 +2,19 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Database, X } from 'lucide-react';
 import { useEffect } from 'react';
 import { NavLink } from 'react-router-dom';
-import { DATA_MANAGEMENT_ITEMS, GRAPH_INTELLIGENCE_ITEMS, MAIN_NAV_ITEMS } from '@/config/navigation';
-import { Brand } from './Brand';
+import {
+  ADMIN_ITEMS,
+  DATA_MANAGEMENT_ITEMS,
+  GRAPH_INTELLIGENCE_ITEMS,
+  MAIN_NAV_ITEMS,
+  REPORT_ITEMS,
+  RL_ITEMS,
+} from '@/config/navigation';
 import { StatusBadge } from '@/components/ui/Badge';
+import { useAuth } from '@/context/AuthContext';
 import { useGcs } from '@/context/GcsContext';
 import { cn } from '@/lib/utils';
+import { Brand } from './Brand';
 
 interface MobileDrawerProps {
   open: boolean;
@@ -16,6 +24,7 @@ interface MobileDrawerProps {
 export function MobileDrawer({ open, onClose }: MobileDrawerProps) {
   const reduced = useReducedMotion();
   const { state } = useGcs();
+  const { hasMinRole } = useAuth();
 
   useEffect(() => {
     if (!open) return;
@@ -29,6 +38,20 @@ export function MobileDrawer({ open, onClose }: MobileDrawerProps) {
       document.body.style.overflow = '';
     };
   }, [open, onClose]);
+
+  const sections = [
+    { label: 'Workspace', items: MAIN_NAV_ITEMS },
+    { label: 'Data Management', items: DATA_MANAGEMENT_ITEMS },
+    { label: 'Graph Intelligence', items: GRAPH_INTELLIGENCE_ITEMS },
+    { label: 'Reinforcement Learning', items: RL_ITEMS },
+    { label: 'Reports', items: REPORT_ITEMS },
+    { label: 'Administration', items: ADMIN_ITEMS },
+  ]
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => !item.minRole || hasMinRole(item.minRole)),
+    }))
+    .filter((section) => section.items.length > 0);
 
   return (
     <AnimatePresence>
@@ -67,11 +90,7 @@ export function MobileDrawer({ open, onClose }: MobileDrawerProps) {
             </div>
 
             <nav aria-label="Primary" className="flex-1 space-y-1 overflow-y-auto px-3 py-5">
-              {[
-                { label: 'Workspace', items: MAIN_NAV_ITEMS },
-                { label: 'Data Management', items: DATA_MANAGEMENT_ITEMS },
-                { label: 'Graph Intelligence', items: GRAPH_INTELLIGENCE_ITEMS },
-              ].map((section) => (
+              {sections.map((section) => (
                 <div key={section.label} className="mb-4">
                   <p className="caps-label mb-3 px-3">{section.label}</p>
                   <div className="space-y-1">
@@ -83,7 +102,7 @@ export function MobileDrawer({ open, onClose }: MobileDrawerProps) {
                         onClick={onClose}
                         className={({ isActive }) =>
                           cn(
-                            'flex items-start gap-3 rounded-xl px-3 py-3 transition-colors',
+                            'flex items-start gap-3 rounded-xl px-3 py-2.5 transition-colors',
                             isActive ? 'bg-ink text-white' : 'text-ink-soft hover:bg-line-soft',
                           )
                         }

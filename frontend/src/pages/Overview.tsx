@@ -1,6 +1,23 @@
-import { AlertTriangle, ShieldCheck } from 'lucide-react';
+import {
+  AlertTriangle,
+  BrainCircuit,
+  Database,
+  FileCheck2,
+  Files,
+  GitBranch,
+  HardDrive,
+  Network,
+  ShieldCheck,
+  UploadCloud,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DashboardHeader } from '@/components/layout/DashboardHeader';
+import { ChartFrame } from '@/components/charts/ChartFrame';
+import { StatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { Card, CardHeader } from '@/components/ui/Card';
+import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { AIInsightsWidget } from '@/components/widgets/AIInsightsWidget';
 import { DataGrowthWidget } from '@/components/widgets/DataGrowthWidget';
 import { FileDistributionWidget } from '@/components/widgets/FileDistributionWidget';
@@ -9,13 +26,35 @@ import { RecentActivityWidget } from '@/components/widgets/RecentActivityWidget'
 import { ReinforcementLearningWidget } from '@/components/widgets/ReinforcementLearningWidget';
 import { StorageOverviewWidget } from '@/components/widgets/StorageOverviewWidget';
 import { TemporalGraphWidget } from '@/components/widgets/TemporalGraphWidget';
+import type { WidgetProps } from '@/components/widgets/types';
 import { useGcs } from '@/context/GcsContext';
 import { useGraph } from '@/context/GraphContext';
 import { useRL } from '@/context/RLContext';
 import { useOverviewData } from '@/hooks/useOverviewData';
 import { useProcessingAnalytics } from '@/hooks/useProcessingAnalytics';
-import { formatTimestamp } from '@/lib/utils';
-import type { WidgetProps } from '@/components/widgets/types';
+import { areaOption, CHART_COLORS } from '@/lib/chart-options';
+import { formatBytes, formatNumber, formatTimestamp } from '@/lib/utils';
+import { api } from '@/services/api';
+import type { TimePoint, UploadHistoryItem } from '@/types';
+
+function cutoffIso(range: string): string | null {
+  if (range === 'all') return null;
+  const now = new Date();
+  if (range === '7d') now.setDate(now.getDate() - 7);
+  else if (range === '30d') now.setDate(now.getDate() - 30);
+  else if (range === 'qtd') {
+    const qStartMonth = Math.floor(now.getMonth() / 3) * 3;
+    return new Date(now.getFullYear(), qStartMonth, 1).toISOString().slice(0, 10);
+  } else if (range === 'ytd') {
+    return `${now.getFullYear()}-01-01`;
+  }
+  return now.toISOString().slice(0, 10);
+}
+
+function filterPoints(points: TimePoint[], cutoff: string | null): TimePoint[] {
+  if (!cutoff) return points;
+  return points.filter((p) => p.date.slice(0, 10) >= cutoff);
+}
 
 export function Overview() {
   const { state, payload, error, refresh } = useOverviewData();
@@ -23,6 +62,63 @@ export function Overview() {
   const processing = useProcessingAnalytics();
   const graph = useGraph();
   const rl = useRL();
+  const [dateRange, setDateRange] = useState('all');
+  const [uploadHistory, setUploadHistory] = useState<UploadHistoryItem[]>([]);
+
+  const loadUploads = useCallback(() => {
+    api.getUploadHistory(100).then(setUploadHistory).catch(() => setUploadHistory([]));
+  }, []);
+
+  useEffect(() => {
+    loadUploads();
+  }, [loadUploads]);
+
+  const refreshAll = useCallback(() => {
+    gcsRefresh();
+    processing.refresh();
+    graph.refresh();
+    rl.refresh();
+    refresh();
+    loadUploads();
+  }, [gcsRefresh, processing, graph, rl, refresh, loadUploads]);
+
+  const cutoff = cutoffIso(dateRange);
+
+  const filteredGcs = useMemo(() => {
+    if (!gcs) return null;
+    if (!cutoff) return gcs;
+    return {
+      ...gcs,
+      daily_uploads: filterPoints(gcs.daily_uploads, cutoff),
+      cumulative_files: filterPoints(gcs.cumulative_files, cutoff),
+    };
+  }, [gcs, cutoff]);
+
+  const filteredTimeline = useMemo(
+    () => (cutoff ? graph.timeline.filter((p) => p.date.slice(0, 10) >= cutoff) : graph.timeline),
+    [graph.timeline, cutoff],
+  );
+
+  const uploadChartPoints = useMemo<TimePoint[]>(() => {
+    const counts = new Map<string, number>();
+    for (const item of uploadHistory) {
+      const day = item.uploaded_at.slice(0, 10);
+      if (cutoff && day < cutoff) continue;
+      counts.set(day, (counts.get(day) ?? 0) + 1);
+    }
+    if (counts.size === 0 && filteredGcs?.daily_uploads.length) {
+      return filteredGcs.daily_uploads;
+    }
+    return Array.from(counts.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, value]) => ({ date, value }));
+  }, [uploadHistory, cutoff, filteredGcs]);
+
+  const uploadChartOption =
+    uploadChartPoints.length > 0
+      ? areaOption([{ name: 'Uploads', points: uploadChartPoints, color: CHART_COLORS[1] }])
+      : null;
+
   const data = state === 'ready' ? payload?.data ?? null : null;
 
   const shared: Omit<WidgetProps, 'index'> = {
@@ -31,7 +127,7 @@ export function Overview() {
     message: payload?.message ?? null,
     error,
     onRetry: refresh,
-    gcs: gcsState === 'ready' ? gcs : null,
+    gcs: gcsState === 'ready' ? filteredGcs : null,
     gcsState,
     gcsError,
     onGcsRetry: gcsRefresh,
@@ -44,7 +140,7 @@ export function Overview() {
     graphError: graph.error,
     onGraphRetry: graph.refresh,
     graphPreview: graph.preview,
-    graphTimeline: graph.timeline,
+    graphTimeline: filteredTimeline,
     rlStatus: rl.status,
     rlEvaluation: rl.evaluation,
     rlHistory: rl.history,
@@ -53,15 +149,76 @@ export function Overview() {
     onRLRetry: rl.refresh,
   };
 
+  const kpis = [
+    {
+      label: 'Total Files',
+      value: gcs ? formatNumber(gcs.file_stats.total_files) : '—',
+      hint: gcs ? `${gcs.file_stats.distinct_extensions} formats` : 'GCS offline',
+      icon: Files,
+      loading: gcsState === 'loading',
+    },
+    {
+      label: 'Total Storage',
+      value: gcs ? formatBytes(gcs.file_stats.total_size_bytes) : '—',
+      hint: gcs ? `Bucket ${gcs.bucket.name}` : 'GCS offline',
+      icon: HardDrive,
+      loading: gcsState === 'loading',
+    },
+    {
+      label: 'Processed Files',
+      value: processing.analytics ? formatNumber(processing.analytics.total_files_processed) : '—',
+      hint: processing.analytics ? `${processing.analytics.processing_success_rate}% success` : 'Processing',
+      icon: FileCheck2,
+      loading: processing.state === 'loading',
+    },
+    {
+      label: 'Extracted Records',
+      value: processing.analytics ? formatNumber(processing.analytics.total_records_extracted) : '—',
+      hint: processing.analytics ? `${processing.analytics.pending_files} pending` : 'Processing',
+      icon: Database,
+      loading: processing.state === 'loading',
+    },
+    {
+      label: 'Graph Entities',
+      value: graph.statistics ? formatNumber(graph.statistics.entity_count) : '—',
+      hint: graph.statistics ? `${graph.statistics.connected_components} components` : 'Graph',
+      icon: Network,
+      loading: graph.state === 'loading',
+    },
+    {
+      label: 'Graph Relationships',
+      value: graph.statistics ? formatNumber(graph.statistics.relationship_count) : '—',
+      hint: graph.statistics ? `Avg degree ${graph.statistics.average_degree}` : 'Graph',
+      icon: GitBranch,
+      loading: graph.state === 'loading',
+    },
+    {
+      label: 'RL Training Runs',
+      value: rl.status ? formatNumber(rl.status.training_runs) : '—',
+      hint: rl.status ? `${rl.status.episodes_completed} episodes (sim)` : 'RL Engine',
+      icon: BrainCircuit,
+      loading: rl.state === 'loading',
+    },
+    {
+      label: 'Upload Activity',
+      value: formatNumber(uploadHistory.length || (gcs?.recent_uploads.length ?? 0)),
+      hint: uploadHistory.length > 0 ? 'Session upload logs' : 'Recent bucket objects',
+      icon: UploadCloud,
+      loading: gcsState === 'loading',
+    },
+  ];
+
   return (
     <>
       <DashboardHeader
         title="Overview"
         subtitle="Your unified AI-powered business data intelligence workspace."
-        onRefresh={gcsRefresh}
+        onRefresh={refreshAll}
         refreshing={gcsState === 'loading'}
         lastUpdated={gcs?.last_updated ?? null}
         dataState={gcsState}
+        dateRange={dateRange}
+        onDateRangeChange={setDateRange}
       />
 
       {gcsState === 'error' && (
@@ -71,7 +228,7 @@ export function Overview() {
             <span className="font-semibold">GCS connection error{errorCode ? ` (${errorCode})` : ''}.</span>{' '}
             {gcsError ?? 'Unable to reach the GCS inventory service.'}
           </p>
-          <Button onClick={gcsRefresh} className="shrink-0">Retry connection</Button>
+          <Button onClick={refreshAll} className="shrink-0">Retry connection</Button>
         </div>
       )}
 
@@ -79,8 +236,8 @@ export function Overview() {
         <ShieldCheck size={15} className="mt-0.5 shrink-0 text-brand" />
         <p className="text-2xs leading-relaxed text-ink-muted">
           <span className="font-semibold text-ink-soft">Data integrity.</span> Inventory metrics come from object
-          metadata in <code className="rounded bg-line-soft px-1 py-0.5 text-ink-soft">gs://kalika_enterprises</code>{' '}
-          using read-only ADC credentials. File contents are never downloaded.
+          metadata in <code className="rounded bg-line-soft px-1 py-0.5 text-ink-soft">gs://kalika_enterprises</code>.
+          RL outputs remain strictly advisory.
           {gcs && (
             <>
               {' '}Authenticated via <span className="font-medium text-ink-soft">{gcs.status.auth_type}</span> ({gcs.status.runtime});
@@ -90,20 +247,65 @@ export function Overview() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-6 xl:grid-cols-12">
-        <StorageOverviewWidget {...shared} index={0} />
-        <FileDistributionWidget {...shared} index={1} />
-        <ProcessingActivityWidget {...shared} index={2} />
-        <DataGrowthWidget {...shared} index={3} />
-        <TemporalGraphWidget {...shared} index={4} />
-        <ReinforcementLearningWidget {...shared} index={5} />
-        <AIInsightsWidget {...shared} index={6} />
-        <RecentActivityWidget {...shared} index={7} />
-      </div>
+      <ErrorBoundary fallbackTitle="KPI overview failed to render">
+        <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
+          {kpis.map((kpi, idx) => (
+            <Card key={kpi.label} index={idx} className="p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="caps-label truncate">{kpi.label}</span>
+                <kpi.icon size={13} className="shrink-0 text-brand" />
+              </div>
+              {kpi.loading ? (
+                <Skeleton className="mt-2.5 h-6 w-16" />
+              ) : (
+                <p className="mt-2 text-lg font-semibold tabular-nums tracking-[-0.03em] text-ink">
+                  {kpi.value}
+                </p>
+              )}
+              <p className="mt-1 truncate text-2xs text-ink-faint">{kpi.hint}</p>
+            </Card>
+          ))}
+        </div>
+      </ErrorBoundary>
+
+      <ErrorBoundary fallbackTitle="Dashboard analytics widgets encountered an error">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-6 xl:grid-cols-12">
+          <StorageOverviewWidget {...shared} index={0} />
+          <FileDistributionWidget {...shared} index={1} />
+          <ProcessingActivityWidget {...shared} index={2} />
+          <DataGrowthWidget {...shared} index={3} />
+          <TemporalGraphWidget {...shared} index={4} />
+          <ReinforcementLearningWidget {...shared} index={5} />
+          <Card index={6} className="md:col-span-2 lg:col-span-6 xl:col-span-12">
+            <CardHeader
+              title="Upload History Timeline"
+              subtitle="Verified upload events and object ingestion dates"
+              eyebrow="Ingestion"
+              action={
+                <StatusBadge tone={uploadChartPoints.length > 0 ? 'positive' : 'neutral'}>
+                  {uploadHistory.length > 0 ? `${uploadHistory.length} upload jobs` : 'Bucket timeline'}
+                </StatusBadge>
+              }
+            />
+            <div className="mt-4">
+              <ChartFrame
+                state={gcsState === 'loading' ? 'loading' : 'ready'}
+                option={uploadChartOption}
+                ariaLabel="Upload history timeline"
+                height="190px"
+                pattern="bars"
+                emptyMessage="Upload activity will appear here once uploads or bucket timestamps are available."
+              />
+            </div>
+          </Card>
+          <AIInsightsWidget {...shared} index={7} />
+          <RecentActivityWidget {...shared} index={8} />
+        </div>
+      </ErrorBoundary>
 
       <footer className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-5 text-2xs text-ink-faint">
         <span>Kalika AI · Data Intelligence Platform</span>
-        <span>Phase 5 · GCS inventory + processing + graph intelligence + advisory RL</span>
+        <span>Phase 7 · GCS inventory + processing + graph + advisory RL + reports + RBAC</span>
       </footer>
     </>
   );

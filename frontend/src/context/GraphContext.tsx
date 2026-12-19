@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError } from '@/services/api';
+import { useAuth } from '@/context/AuthContext';
 import type { DataState, GraphNetwork, GraphStatistics, GraphStatus, GraphTimelinePoint } from '@/types';
 
 interface GraphContextValue {
@@ -16,6 +17,7 @@ const GraphContext = createContext<GraphContextValue | null>(null);
 
 /** Shared, single-fetch graph overview data for widgets and graph pages. */
 export function GraphProvider({ children }: { children: ReactNode }) {
+  const { loading: authLoading, authEnabled, authenticated } = useAuth();
   const [state, setState] = useState<DataState>('loading');
   const [statistics, setStatistics] = useState<GraphStatistics | null>(null);
   const [status, setStatus] = useState<GraphStatus | null>(null);
@@ -27,6 +29,15 @@ export function GraphProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => setRefreshKey((key) => key + 1), []);
 
   useEffect(() => {
+    if (authLoading) return;
+    if (authEnabled && !authenticated) {
+      setStatistics(null);
+      setStatus(null);
+      setPreview(null);
+      setTimeline([]);
+      setState('unavailable');
+      return;
+    }
     let active = true;
     setState('loading');
     setError(null);
@@ -50,13 +61,14 @@ export function GraphProvider({ children }: { children: ReactNode }) {
         setError(cause instanceof ApiError ? cause.message : 'Graph analytics are unavailable.');
       });
     return () => { active = false; };
-  }, [refreshKey]);
+  }, [authLoading, authEnabled, authenticated, refreshKey]);
 
-  return (
-    <GraphContext.Provider value={{ state, statistics, status, preview, timeline, error, refresh }}>
-      {children}
-    </GraphContext.Provider>
+  const value = useMemo(
+    () => ({ state, statistics, status, preview, timeline, error, refresh }),
+    [state, statistics, status, preview, timeline, error, refresh],
   );
+
+  return <GraphContext.Provider value={value}>{children}</GraphContext.Provider>;
 }
 
 export function useGraph(): GraphContextValue {

@@ -15,6 +15,7 @@ interface Props {
   state: DataState;
   error: string | null;
   busy: boolean;
+  canStart?: boolean;
   onStart: () => void;
   onRefresh: () => void;
 }
@@ -27,7 +28,7 @@ const QUALITY_LABELS: Record<string, string> = {
 };
 
 /** Real processing metrics — no fabricated KPIs. */
-export function ProcessingAnalyticsCards({ analytics, state, error, busy, onStart, onRefresh }: Props) {
+export function ProcessingAnalyticsCards({ analytics, state, error, busy, canStart = true, onStart, onRefresh }: Props) {
   const kpis = analytics
     ? [
         { label: 'Files discovered', value: analytics.total_files_discovered },
@@ -62,7 +63,7 @@ export function ProcessingAnalyticsCards({ analytics, state, error, busy, onStar
               <Button variant="icon" aria-label="Refresh analytics" onClick={onRefresh} disabled={busy || state === 'loading'}>
                 <RefreshCw size={14} />
               </Button>
-              <Button onClick={onStart} disabled={busy} className="whitespace-nowrap">
+              <Button onClick={onStart} disabled={busy || !canStart} title={canStart ? 'Process batch' : 'Admin permission required'} className="whitespace-nowrap">
                 <Play size={12} /> Process batch
               </Button>
             </div>

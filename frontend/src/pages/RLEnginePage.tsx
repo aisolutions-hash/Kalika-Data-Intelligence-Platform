@@ -8,6 +8,7 @@ import { StatusBadge } from '@/components/ui/Badge';
 import { Stat } from '@/components/ui/Stat';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { useAuth } from '@/context/AuthContext';
 import { useRL } from '@/context/RLContext';
 import { api, ApiError } from '@/services/api';
 import { areaOption, barOption } from '@/lib/chart-options';
@@ -15,6 +16,8 @@ import { formatNumber, formatTimestamp } from '@/lib/utils';
 import type { TimePoint } from '@/types';
 
 export function RLEnginePage() {
+  const { hasMinRole } = useAuth();
+  const isAdmin = hasMinRole('admin');
   const { state, status, config, evaluation, history, actions, error, refresh } = useRL();
   const [timesteps, setTimesteps] = useState(512);
   const [seed, setSeed] = useState(42);
@@ -109,7 +112,7 @@ export function RLEnginePage() {
               Observation dim: {status?.observation_dim ?? 0} · Actions: {status?.action_space.length ?? 0} ·
               algorithm: {status?.algorithm ?? 'PPO'} · persistence: {status?.persistence ?? 'ephemeral'}
             </div>
-            <Button variant="primary" onClick={() => void start()} disabled={starting || !status?.available || status.training_status === 'training'}>
+            <Button variant="primary" onClick={() => void start()} disabled={!isAdmin || starting || !status?.available || status.training_status === 'training'} title={isAdmin ? 'Start RL training' : 'Admin permission required'}>
               <Play size={13} /> {starting || status?.training_status === 'training' ? 'Training…' : 'Start training'}
             </Button>
             {notice && <p className="text-2xs text-positive">{notice}</p>}

@@ -8,6 +8,7 @@ import { StatusBadge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { useAuth } from '@/context/AuthContext';
 import { api, ApiError } from '@/services/api';
 import { formatBytes, formatNumber, formatTimestamp } from '@/lib/utils';
 import type {
@@ -22,6 +23,8 @@ const tone = (status: string) =>
   status === 'success' ? 'positive' : status === 'failed' ? 'negative' : status === 'skipped' ? 'caution' : 'neutral';
 
 export function ProcessingHistoryPage() {
+  const { hasMinRole } = useAuth();
+  const isAdmin = hasMinRole('admin');
   const [analytics, setAnalytics] = useState<ProcessingAnalytics | null>(null);
   const [status, setStatus] = useState<ProcessingStatus | null>(null);
   const [files, setFiles] = useState<ProcessingFilesPage | null>(null);
@@ -84,6 +87,7 @@ export function ProcessingHistoryPage() {
         state={state}
         error={error}
         busy={busy}
+        canStart={isAdmin}
         onStart={() => void runAction(() => api.startProcessing({ limit: 10 }))}
         onRefresh={() => setRefreshKey((key) => key + 1)}
       />
@@ -114,7 +118,8 @@ export function ProcessingHistoryPage() {
               </Button>
               <Button
                 onClick={() => void runAction(() => api.retryProcessing())}
-                disabled={busy || (status?.failed ?? 0) === 0}
+                disabled={!isAdmin || busy || (status?.failed ?? 0) === 0}
+                title={isAdmin ? 'Retry failed jobs' : 'Admin permission required'}
               >
                 <RotateCw size={12} /> Retry failed
               </Button>
@@ -165,8 +170,8 @@ export function ProcessingHistoryPage() {
                           <button
                             type="button"
                             onClick={() => void runAction(() => api.retryProcessing([record.id]))}
-                            disabled={busy}
-                            className="inline-flex items-center gap-1 text-2xs font-medium text-brand hover:underline"
+                            disabled={!isAdmin || busy}
+                            className="inline-flex items-center gap-1 text-2xs font-medium text-brand hover:underline disabled:opacity-40"
                           >
                             <RotateCw size={11} /> Retry
                           </button>

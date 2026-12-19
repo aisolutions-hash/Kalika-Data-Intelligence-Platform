@@ -18,6 +18,8 @@ interface DashboardHeaderProps {
   lastUpdated?: string | null;
   showControls?: boolean;
   dataState?: DataState;
+  dateRange?: string;
+  onDateRangeChange?: (value: string) => void;
 }
 
 export function DashboardHeader({
@@ -28,10 +30,14 @@ export function DashboardHeader({
   lastUpdated = null,
   showControls = true,
   dataState = 'unavailable',
+  dateRange: controlledDateRange,
+  onDateRangeChange,
 }: DashboardHeaderProps) {
   const reduced = useReducedMotion();
-  const [dateRange, setDateRange] = useState('30d');
-  const [comparison, setComparison] = useState('previous');
+  const [internalDateRange, setInternalDateRange] = useState('all');
+  const dateRange = controlledDateRange ?? internalDateRange;
+  const setDateRange = onDateRangeChange ?? setInternalDateRange;
+  const [comparison, setComparison] = useState('none');
   const [granularity, setGranularity] = useState('daily');
   const [widgetModal, setWidgetModal] = useState(false);
   const [copied, setCopied] = useState(false);

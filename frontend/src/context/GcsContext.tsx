@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError } from '@/services/api';
+import { useAuth } from '@/context/AuthContext';
 import type { DataState, GcsDashboard } from '@/types';
 
 interface GcsContextValue {
@@ -17,6 +18,7 @@ const GcsContext = createContext<GcsContextValue | null>(null);
  * dashboard widgets. One cached backend payload — no duplicate requests.
  */
 export function GcsProvider({ children }: { children: ReactNode }) {
+  const { loading: authLoading, authEnabled, authenticated } = useAuth();
   const [state, setState] = useState<DataState>('loading');
   const [dashboard, setDashboard] = useState<GcsDashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -26,6 +28,12 @@ export function GcsProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => setRefreshKey((key) => key + 1), []);
 
   useEffect(() => {
+    if (authLoading) return;
+    if (authEnabled && !authenticated) {
+      setDashboard(null);
+      setState('unavailable');
+      return;
+    }
     let active = true;
     setState('loading');
     setError(null);
@@ -61,13 +69,14 @@ export function GcsProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [refreshKey]);
+  }, [authLoading, authEnabled, authenticated, refreshKey]);
 
-  return (
-    <GcsContext.Provider value={{ state, dashboard, error, errorCode, refresh }}>
-      {children}
-    </GcsContext.Provider>
+  const value = useMemo(
+    () => ({ state, dashboard, error, errorCode, refresh }),
+    [state, dashboard, error, errorCode, refresh],
   );
+
+  return <GcsContext.Provider value={value}>{children}</GcsContext.Provider>;
 }
 
 export function useGcs(): GcsContextValue {
