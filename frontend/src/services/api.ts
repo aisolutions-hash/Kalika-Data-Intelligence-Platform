@@ -3,6 +3,7 @@ import type {
   AuthMe,
   AuthStatus,
   BucketInfo,
+  BusinessKPIsResponse,
   CategoryStatsItem,
   ConnectionStatus,
   DuplicateCandidate,
@@ -53,6 +54,7 @@ import type {
   UserRole,
   UserUpdatePayload,
   UserView,
+  XAIOverview,
 } from '@/types';
 
 /**
@@ -457,4 +459,10 @@ export const api = {
     request<ExtractionCapabilities>('/api/v1/processing/capabilities', signal),
   getSystemHealth: (signal?: AbortSignal) =>
     request<SystemHealthResponse>('/api/v1/health/system', signal),
+
+  // Explainability (XAI)
+  getXAIOverview: (signal?: AbortSignal) =>
+    request<XAIOverview>('/api/v1/xai/overview', signal),
+  getBusinessKPIs: (refresh = false, signal?: AbortSignal) =>
+    request<BusinessKPIsResponse>(`/api/v1/xai/business-kpis${query({ refresh })}`, signal),
 };

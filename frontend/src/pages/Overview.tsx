@@ -11,6 +11,7 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { DashboardHeader } from '@/components/layout/DashboardHeader';
 import { ChartFrame } from '@/components/charts/ChartFrame';
 import { StatusBadge } from '@/components/ui/Badge';
@@ -35,7 +36,7 @@ import { useProcessingAnalytics } from '@/hooks/useProcessingAnalytics';
 import { areaOption, CHART_COLORS } from '@/lib/chart-options';
 import { formatBytes, formatNumber, formatTimestamp } from '@/lib/utils';
 import { api } from '@/services/api';
-import type { TimePoint, UploadHistoryItem } from '@/types';
+import type { BusinessKPIItem, TimePoint, UploadHistoryItem } from '@/types';
 
 function cutoffIso(range: string): string | null {
   if (range === 'all') return null;
@@ -64,14 +65,26 @@ export function Overview() {
   const rl = useRL();
   const [dateRange, setDateRange] = useState('all');
   const [uploadHistory, setUploadHistory] = useState<UploadHistoryItem[]>([]);
+  const [businessKpis, setBusinessKpis] = useState<BusinessKPIItem[]>([]);
+  const [businessLoading, setBusinessLoading] = useState(true);
 
   const loadUploads = useCallback(() => {
     api.getUploadHistory(100).then(setUploadHistory).catch(() => setUploadHistory([]));
   }, []);
 
+  const loadBusiness = useCallback((force = false) => {
+    setBusinessLoading(true);
+    api
+      .getBusinessKPIs(force)
+      .then((res) => setBusinessKpis(res.kpis.filter((k) => k.status === 'available')))
+      .catch(() => setBusinessKpis([]))
+      .finally(() => setBusinessLoading(false));
+  }, []);
+
   useEffect(() => {
     loadUploads();
-  }, [loadUploads]);
+    loadBusiness(false);
+  }, [loadUploads, loadBusiness]);
 
   const refreshAll = useCallback(() => {
     gcsRefresh();
@@ -80,7 +93,8 @@ export function Overview() {
     rl.refresh();
     refresh();
     loadUploads();
-  }, [gcsRefresh, processing, graph, rl, refresh, loadUploads]);
+    loadBusiness(true);
+  }, [gcsRefresh, processing, graph, rl, refresh, loadUploads, loadBusiness]);
 
   const cutoff = cutoffIso(dateRange);
 
@@ -266,6 +280,47 @@ export function Overview() {
             </Card>
           ))}
         </div>
+      </ErrorBoundary>
+
+      <ErrorBoundary fallbackTitle="Kalika business data counts failed to render">
+        <Card className="mb-5">
+          <CardHeader
+            title="Kalika Enterprises Business Data Counts"
+            subtitle="Actual record counts and totals from Sales, Marketing, Orders, Production, Procurement & Customer datasets in gs://kalika_enterprises"
+            eyebrow="Actual Business Data"
+            action={
+              <Link to="/xai" className="text-2xs font-semibold text-brand hover:underline">
+                Inspect formulas & traceability →
+              </Link>
+            }
+          />
+          {businessLoading ? (
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+              {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+                <Skeleton key={i} className="h-20 w-full" />
+              ))}
+            </div>
+          ) : businessKpis.length === 0 ? (
+            <p className="mt-3 text-2xs text-ink-muted">
+              Business dataset counts are unavailable until GCS inventory is connected.
+            </p>
+          ) : (
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+              {businessKpis.map((item) => (
+                <div key={item.id} className="rounded-xl border border-line bg-canvas/60 p-3.5">
+                  <p className="caps-label truncate">{item.category}</p>
+                  <p className="mt-1.5 text-lg font-semibold tabular-nums tracking-[-0.03em] text-ink">
+                    {formatNumber(item.record_count)}
+                    <span className="ml-1 text-2xs font-normal text-ink-faint">records</span>
+                  </p>
+                  <p className="mt-1 truncate text-2xs font-medium text-brand" title={item.formatted_value}>
+                    {item.formatted_value}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
       </ErrorBoundary>
 
       <ErrorBoundary fallbackTitle="Dashboard analytics widgets encountered an error">

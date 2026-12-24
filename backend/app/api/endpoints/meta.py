@@ -13,6 +13,7 @@ CAPABILITIES = [
     ("Analytics aggregations", True, 3),
     ("Temporal graph analytics", True, 4),
     ("Reinforcement learning training", True, 5),
+    ("Explainability (XAI) & traceability", True, 7),
     ("Report generation & exports", True, 6),
     ("Authentication & role-based access", True, 6),
     ("System health & unified dashboard", True, 7),

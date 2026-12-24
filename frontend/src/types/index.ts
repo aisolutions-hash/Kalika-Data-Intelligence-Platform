@@ -775,3 +775,112 @@ export interface ExtractionCapabilities {
   };
   limits: Record<string, number>;
 }
+
+/* ---------------- Explainability (XAI) ---------------- */
+
+export interface XAIFeatureItem {
+  index: number;
+  key: string;
+  label: string;
+  formula: string;
+  source: string;
+  env_note: string | null;
+  raw_value: number;
+  normalized_value: number;
+  importance: number;
+  importance_method: string;
+}
+
+export interface XAIUtilityFactor {
+  feature: string;
+  label: string;
+  contribution: number;
+  direction: 'positive' | 'negative' | 'neutral' | string;
+}
+
+export interface XAIPPOFactor {
+  feature: string;
+  label: string;
+  feature_value: number;
+  probability_sensitivity: number;
+  input_gradient: number;
+  signed_contribution: number;
+  value_sensitivity: number;
+  direction: 'positive' | 'negative' | 'neutral' | string;
+}
+
+export interface XAIActionExplanation {
+  action: string;
+  label: string;
+  utility_score: number;
+  utility_formula: string;
+  utility_factors: XAIUtilityFactor[];
+  ppo_probability: number | null;
+  ppo_factors: XAIPPOFactor[];
+}
+
+export interface XAIRecommendationExplanation {
+  id: string;
+  group: string;
+  action: string;
+  title: string;
+  detail: string;
+  score: number;
+  source: string;
+  advisory: boolean;
+  evidence: Record<string, unknown>;
+  utility_factors: XAIUtilityFactor[];
+  ppo_factors: XAIPPOFactor[];
+  traceability: {
+    bucket: string;
+    source_refs: string[];
+    entity_id: string | null;
+    graph_signature: string;
+    timestamp_kind: string;
+  };
+}
+
+export interface XAIOverview {
+  model: {
+    algorithm: string;
+    ppo_available: boolean;
+    model_version: string | null;
+    model_source: string;
+    state_value: number | null;
+    policy_entropy: number | null;
+    observation_dim: number;
+    advisory_only: boolean;
+  };
+  methods: {
+    active: string[];
+    unavailable: Array<{ method: string; reason: string }>;
+  };
+  features: XAIFeatureItem[];
+  action_explanations: XAIActionExplanation[];
+  recommendation_explanations: XAIRecommendationExplanation[];
+  limitations: string[];
+}
+
+export interface BusinessKPIItem {
+  id: string;
+  category: string;
+  name: string;
+  value: number | null;
+  formatted_value: string;
+  formula: string;
+  source_file: string;
+  sheet_or_table: string;
+  source_columns: string[];
+  record_count: number;
+  sample_ids: string[];
+  freshness: string | null;
+  status: 'available' | 'unavailable';
+  notes: string;
+}
+
+export interface BusinessKPIsResponse {
+  status: 'ready' | 'unavailable';
+  bucket: string;
+  error: string | null;
+  kpis: BusinessKPIItem[];
+}

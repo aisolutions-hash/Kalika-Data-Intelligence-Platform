@@ -22,6 +22,7 @@ const EntityExplorerPage = lazy(() => import('@/pages/EntityExplorerPage').then(
 const RelationshipAnalyticsPage = lazy(() => import('@/pages/RelationshipAnalyticsPage').then((m) => ({ default: m.RelationshipAnalyticsPage })));
 const RLEnginePage = lazy(() => import('@/pages/RLEnginePage').then((m) => ({ default: m.RLEnginePage })));
 const RecommendationsPage = lazy(() => import('@/pages/RecommendationsPage').then((m) => ({ default: m.RecommendationsPage })));
+const ExplainabilityPage = lazy(() => import('@/pages/ExplainabilityPage').then((m) => ({ default: m.ExplainabilityPage })));
 const ReportViewPage = lazy(() => import('@/pages/ReportViewPage').then((m) => ({ default: m.ReportViewPage })));
 const ExportCenterPage = lazy(() => import('@/pages/ExportCenterPage').then((m) => ({ default: m.ExportCenterPage })));
 const UserManagementPage = lazy(() => import('@/pages/UserManagementPage').then((m) => ({ default: m.UserManagementPage })));
@@ -102,6 +103,7 @@ function AnimatedRoutes() {
           <Route path="/relationship-analytics" element={routeEl(RelationshipAnalyticsPage)} />
           <Route path="/rl-engine" element={routeEl(RLEnginePage)} />
           <Route path="/rl-recommendations" element={routeEl(RecommendationsPage)} />
+          <Route path="/xai" element={routeEl(ExplainabilityPage)} />
           <Route
             path="/reports/dashboard"
             element={

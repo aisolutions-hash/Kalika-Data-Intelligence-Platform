@@ -9,6 +9,7 @@ import {
   GitBranch,
   History,
   LayoutDashboard,
+  Lightbulb,
   Network,
   Shield,
   Sparkles,
@@ -100,6 +101,13 @@ export const NAV_ITEMS: NavItem[] = [
     path: '/rl-recommendations',
     icon: Sparkles,
     description: 'Advisory graph exploration and processing priorities.',
+    group: 'reinforcement-learning',
+  },
+  {
+    label: 'Explainability (XAI)',
+    path: '/xai',
+    icon: Lightbulb,
+    description: 'Feature importance, PPO policy sensitivity, prediction factors and KPI traceability.',
     group: 'reinforcement-learning',
   },
   // Reports
